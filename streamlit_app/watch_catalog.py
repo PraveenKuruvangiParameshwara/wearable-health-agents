@@ -6,11 +6,21 @@ availability and a plain-language description of each feature's
 from __future__ import annotations
 
 from config.settings import DEVICE_FEATURES
+from streamlit_app.icons import flatten_html
 
 WATCH_VISUALS = {
-    "Apple Watch SE 3": {"case": "#8e8e93", "band": "#c7c7cc", "accent": "#5ac8fa", "price": "$229"},
-    "Apple Watch Series 12": {"case": "#d6d2c4", "band": "#1c1c1e", "accent": "#ff9f0a", "price": "$329"},
-    "Apple Watch Ultra 4": {"case": "#b8883d", "band": "#2c2c2e", "accent": "#ff453a", "price": "$799"},
+    "Apple Watch SE 3": {
+        "case_from": "#D6D6DA", "case_to": "#9A9AA0", "band": "#1C1C1E",
+        "accent": "#0A84FF", "price": "$229", "material": "Aluminum",
+    },
+    "Apple Watch Series 12": {
+        "case_from": "#F4EFE4", "case_to": "#C9BFA6", "band": "#1C1C1E",
+        "accent": "#FF9F0A", "price": "$329", "material": "Titanium",
+    },
+    "Apple Watch Ultra 4": {
+        "case_from": "#E8C793", "case_to": "#9C7A3E", "band": "#2C2C2E",
+        "accent": "#FF453A", "price": "$799", "material": "Titanium · Ultra",
+    },
 }
 
 WATCH_TAGLINES = {
@@ -89,17 +99,46 @@ def features_for_model(device_model: str) -> list[str]:
 def watch_svg(device_model: str, width: int = 170) -> str:
     v = WATCH_VISUALS[device_model]
     is_ultra = "Ultra" in device_model
-    case_rx = 34 if is_ultra else 44
-    return f"""
-    <svg width="{width}" height="{width*1.25:.0f}" viewBox="0 0 170 210" xmlns="http://www.w3.org/2000/svg">
-      <rect x="55" y="2" width="60" height="22" rx="8" fill="{v['band']}"/>
-      <rect x="55" y="186" width="60" height="22" rx="8" fill="{v['band']}"/>
-      <rect x="15" y="20" width="140" height="170" rx="{case_rx}" fill="{v['case']}" stroke="{v['accent']}" stroke-width="{5 if is_ultra else 2}"/>
-      <rect x="30" y="35" width="110" height="140" rx="{case_rx-14}" fill="#0b0b0c"/>
-      <circle cx="85" cy="105" r="38" fill="none" stroke="{v['accent']}" stroke-width="6" opacity="0.9"/>
-      <circle cx="85" cy="105" r="26" fill="none" stroke="#30d158" stroke-width="5" opacity="0.8"/>
-      <circle cx="85" cy="105" r="15" fill="none" stroke="#0a84ff" stroke-width="4" opacity="0.8"/>
-      <circle cx="150" cy="95" r="7" fill="{v['accent']}"/>
-      {'<circle cx="150" cy="115" r="5" fill="#ff453a"/>' if is_ultra else ''}
+    case_rx = 32 if is_ultra else 46
+    grad_id = f"case_{device_model.replace(' ', '')}"
+    shadow_id = f"shadow_{device_model.replace(' ', '')}"
+    return flatten_html(f"""
+    <svg width="{width}" height="{width*1.3:.0f}" viewBox="0 0 170 220" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="{grad_id}" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="{v['case_from']}"/>
+          <stop offset="100%" stop-color="{v['case_to']}"/>
+        </linearGradient>
+        <radialGradient id="face_{grad_id}" cx="35%" cy="30%" r="75%">
+          <stop offset="0%" stop-color="#2A2A2E"/>
+          <stop offset="100%" stop-color="#050505"/>
+        </radialGradient>
+        <filter id="{shadow_id}" x="-30%" y="-20%" width="160%" height="150%">
+          <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.22"/>
+        </filter>
+      </defs>
+
+      <!-- band -->
+      <rect x="57" y="4" width="56" height="26" rx="9" fill="{v['band']}"/>
+      <rect x="57" y="190" width="56" height="26" rx="9" fill="{v['band']}"/>
+
+      <!-- case -->
+      <g filter="url(#{shadow_id})">
+        <rect x="16" y="24" width="138" height="172" rx="{case_rx}" fill="url(#{grad_id})"/>
+        <rect x="16" y="24" width="138" height="172" rx="{case_rx}" fill="none" stroke="rgba(0,0,0,0.18)" stroke-width="1"/>
+      </g>
+
+      <!-- display -->
+      <rect x="30" y="38" width="110" height="144" rx="{case_rx - 14}" fill="url(#face_{grad_id})"/>
+      <rect x="30" y="38" width="110" height="144" rx="{case_rx - 14}" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="1.5"/>
+
+      <!-- activity rings -->
+      <circle cx="85" cy="110" r="37" fill="none" stroke="#FF375F" stroke-width="7" stroke-linecap="round" opacity="0.92"/>
+      <circle cx="85" cy="110" r="26" fill="none" stroke="#32D74B" stroke-width="6" stroke-linecap="round" opacity="0.9"/>
+      <circle cx="85" cy="110" r="16" fill="none" stroke="#0A84FF" stroke-width="5" stroke-linecap="round" opacity="0.9"/>
+
+      <!-- digital crown + side button -->
+      <rect x="150" y="80" width="10" height="26" rx="4" fill="{v['accent']}"/>
+      <rect x="151" y="118" width="8" height="16" rx="3" fill="{v['accent']}" opacity="0.75"/>
     </svg>
-    """
+    """)

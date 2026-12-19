@@ -6,7 +6,7 @@ from ingestion.loaders import IngestionPipeline, load_apple_health_xml
 
 def test_sample_tables_generated(sample_tables):
     assert "user_profiles" in sample_tables
-    assert len(sample_tables["user_profiles"]) == 8
+    assert len(sample_tables["user_profiles"]) == 10
     assert len(sample_tables["heart_vitals"]) > 0
 
 

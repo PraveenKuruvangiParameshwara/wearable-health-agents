@@ -24,9 +24,20 @@ class ForecastResult:
     metrics: dict
 
 
-def _walk_forward_split(series: pd.Series, horizon: int, min_train: int = 14):
+def _walk_forward_split(series: pd.Series, horizon: int, min_train: int = 14, max_windows: int = 15):
+    """Yields up to `max_windows` (train, test) splits, evenly sampled
+    across the available range rather than one per day — a 180-day
+    series would otherwise produce ~160 full model refits per call,
+    which is the difference between a snappy UI button and a multi-
+    minute hang (this function backs every forecast in the app, the
+    forecasting agent, and the stress test).
+    """
     n = len(series)
-    for cut in range(min_train, n - horizon + 1):
+    cuts = list(range(min_train, n - horizon + 1))
+    if len(cuts) > max_windows:
+        sampled_idx = sorted(set(np.linspace(0, len(cuts) - 1, max_windows).astype(int)))
+        cuts = [cuts[i] for i in sampled_idx]
+    for cut in cuts:
         yield series.iloc[:cut], series.iloc[cut : cut + horizon]
 
 

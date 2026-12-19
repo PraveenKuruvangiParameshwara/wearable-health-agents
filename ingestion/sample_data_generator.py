@@ -44,10 +44,10 @@ JOURNAL_TEMPLATES = [
 
 
 def _n_users() -> int:
-    return 8
+    return 10
 
 
-def _date_range(n_days: int = 120) -> list[datetime]:
+def _date_range(n_days: int = 180) -> list[datetime]:
     start = datetime.now() - timedelta(days=n_days)
     return [start + timedelta(days=i) for i in range(n_days)]
 
@@ -191,10 +191,16 @@ def generate_activity_and_workouts(profiles: pd.DataFrame, dates: list[datetime]
     activity_rows, workout_rows = [], []
     for _, u in profiles.iterrows():
         activity_level = random.uniform(0.7, 1.3)
+        # Some users are weekend warriors (more active Sat/Sun), others are
+        # weekday-active (gym before/after work) — real weekly seasonality
+        # that also gives Holt-Winters' seasonal_periods=7 something to fit.
+        weekend_multiplier = random.uniform(1.1, 1.3) if random.random() < 0.6 else random.uniform(0.75, 0.9)
         for d in dates:
-            steps = max(500, int(np.random.normal(7500 * activity_level, 2200)))
+            is_weekend = d.weekday() >= 5
+            day_multiplier = weekend_multiplier if is_weekend else 1.0
+            steps = max(500, int(np.random.normal(7500 * activity_level * day_multiplier, 2200)))
             active_energy = steps * random.uniform(0.035, 0.05)
-            exercise_min = max(0, np.random.normal(28 * activity_level, 15))
+            exercise_min = max(0, np.random.normal(28 * activity_level * day_multiplier, 15))
             stand_hours = min(24, max(0, int(np.random.normal(10, 3))))
             activity_rows.append(
                 {
@@ -286,6 +292,52 @@ def generate_mobility_safety_misc(profiles: pd.DataFrame, dates: list[datetime])
     }
 
 
+def apply_cross_domain_realism(tables: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
+    """Post-processing pass that links domains generated independently
+    above, so the dataset carries real, discoverable signal instead of
+    being internally independent noise: a poor night's sleep nudges up
+    the next day's resting heart rate and nudges down HRV (the HRV/RHR
+    "sleep debt" coupling used throughout `pipelines/evaluation/statistics.py`
+    and the cardiac/sleep agents), and the previous day's exercise load
+    has the expected acute (fatigue) vs. chronic (fitness) effect on HRV.
+    """
+    hv = tables["heart_vitals"].copy()
+    sl = tables["sleep_records"].copy()
+    ac = tables["activity_records"].copy()
+
+    hv["day"] = pd.to_datetime(hv["timestamp"]).dt.date
+
+    sleep_effect = sl[["user_id", "sleep_date", "sleep_score"]].copy()
+    sleep_effect["day"] = pd.to_datetime(sleep_effect["sleep_date"]) + pd.Timedelta(days=1)
+    sleep_effect["day"] = sleep_effect["day"].dt.date
+    sleep_effect = sleep_effect.rename(columns={"sleep_score": "prev_sleep_score"})
+
+    exercise_effect = ac[["user_id", "activity_date", "exercise_minutes"]].copy()
+    exercise_effect["day"] = pd.to_datetime(exercise_effect["activity_date"]) + pd.Timedelta(days=1)
+    exercise_effect["day"] = exercise_effect["day"].dt.date
+    exercise_effect = exercise_effect.rename(columns={"exercise_minutes": "prev_exercise_minutes"})
+
+    merged = hv.merge(sleep_effect[["user_id", "day", "prev_sleep_score"]], on=["user_id", "day"], how="left")
+    merged = merged.merge(exercise_effect[["user_id", "day", "prev_exercise_minutes"]], on=["user_id", "day"], how="left")
+
+    rng = np.random.default_rng(7)
+    sleep_debt = (50 - merged["prev_sleep_score"].fillna(70)).clip(lower=0) / 10
+    merged["resting_hr_bpm"] = merged["resting_hr_bpm"] + sleep_debt * rng.uniform(0.6, 1.1, len(merged))
+    merged["hrv_sdnn_ms"] = (merged["hrv_sdnn_ms"] - sleep_debt * rng.uniform(0.8, 1.6, len(merged))).clip(lower=8)
+
+    exercise_min = merged["prev_exercise_minutes"].fillna(25)
+    acute_fatigue = (exercise_min > 60).astype(float) * rng.uniform(1.0, 2.5, len(merged))
+    chronic_fitness = ((exercise_min.between(20, 60))).astype(float) * rng.uniform(0.3, 0.9, len(merged))
+    merged["hrv_sdnn_ms"] = (merged["hrv_sdnn_ms"] - acute_fatigue + chronic_fitness).clip(lower=8)
+
+    hv_out = merged.drop(columns=["day", "prev_sleep_score", "prev_exercise_minutes"])
+    hv_out["resting_hr_bpm"] = hv_out["resting_hr_bpm"].round(1)
+    hv_out["hrv_sdnn_ms"] = hv_out["hrv_sdnn_ms"].round(1)
+
+    tables["heart_vitals"] = hv_out
+    return tables
+
+
 def generate_all(output_dir: str | Path | None = None) -> dict[str, pd.DataFrame]:
     out = Path(output_dir or settings.sample_data_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -310,6 +362,7 @@ def generate_all(output_dir: str | Path | None = None) -> dict[str, pd.DataFrame
         "workout_records": workouts,
         **misc,
     }
+    tables = apply_cross_domain_realism(tables)
 
     for name, df in tables.items():
         if df is None or df.empty:
