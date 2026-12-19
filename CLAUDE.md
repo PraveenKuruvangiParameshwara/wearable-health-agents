@@ -1,9 +1,10 @@
 # Apple Watch Health Intelligence Platform — project notes for Claude
 
 Full architecture + requirement mapping: see `README.md` and `docs/JD_COVERAGE.md`.
-Don't re-scaffold from scratch — the repo is complete and tested; extend it.
+Don't re-scaffold from scratch — the repo is complete, Apple-HIG-styled, and
+tested; extend it.
 
-## Environment
+## Start the web app
 
 ```bash
 source .venv/bin/activate   # already created; torch is capped at 2.2.2 in this
@@ -13,9 +14,10 @@ source .venv/bin/activate   # already created; torch is capped at 2.2.2 in this
                              # activates the real BERT pipelines with no code change.
 pip install -r requirements.txt   # if the venv needs recreating
 python main.py data         # generate data/sample/*.{parquet,csv,json,xml} (gitignored)
-python main.py dashboard    # Streamlit UI  -> localhost:8501 (the main deliverable)
-python main.py api          # FastAPI       -> localhost:8000/docs
-pytest -q                   # 36 tests, all passing as of the last commit
+python main.py dashboard     # Streamlit UI -> localhost:8501 (the main deliverable, 10 tabs)
+python main.py api           # FastAPI      -> localhost:8000/docs
+pytest -q                    # 40 tests, all passing as of the last commit
+python scripts/run_stress_test.py   # full user x metric x agent sweep, ~2.5 min
 ```
 
 ## Verification habit for this repo
@@ -24,8 +26,30 @@ Don't claim something works without running it:
 - Backend logic: `pytest -q`.
 - FastAPI: hit it with `fastapi.testclient.TestClient`, not just `python -c "import ..."`.
 - Streamlit: use `streamlit.testing.v1.AppTest` — `.run()`, then iterate `at.button`
-  and `.click().run()` each one, check `at.exception` is empty. A plain `curl` to
-  the root only proves the shell page loads, not that the script logic runs.
+  and `.click().run()` each one, check `at.exception` is empty. **This alone is not
+  enough** — `AppTest` only catches Python exceptions, not silent rendering bugs.
+  Also scan every `at.markdown` element's `.value` for a line indented 4+ spaces
+  (see the gotcha below) — that bug produced zero exceptions while visibly broken.
+  A plain `curl` to the root only proves the shell page loads, not that the script
+  logic runs or renders correctly.
+
+## Streamlit + Markdown gotcha (already fixed everywhere — keep it fixed)
+
+Any multi-line HTML/CSS/SVG f-string passed to `st.markdown(..., unsafe_allow_html=True)`
+that's indented to match Python's own source code, or that has a blank line
+in the middle, gets parsed as a **literal Markdown code block** instead of
+rendered HTML — CommonMark treats a 4+-space-indented line as an indented
+code block, and a blank line ends raw-HTML-block parsing early. This is
+exactly what happened on the Snapshot/Cardiac/Knowledge Graph tabs earlier
+in this project's history: the user saw literal `<div class="...">` / `</div>`
+text instead of rendered cards.
+
+Fix in place: `streamlit_app/icons.py::flatten_html()` strips every line and
+drops blank lines before any multi-line template reaches `st.markdown`. Used
+by `theme.py::inject_global_css()` and `watch_catalog.py::watch_svg()`. Every
+other HTML snippet in `theme.py`/`app.py` is written as a single concatenated
+line specifically to avoid re-introducing this bug — keep new HTML snippets
+either single-line or routed through `flatten_html`.
 
 ## Known, intentional design choices (don't "fix" these)
 
@@ -38,6 +62,26 @@ Don't claim something works without running it:
   trademark/copyright issues.
 - No `.env` is populated with real keys; RAG/agents run on the offline
   extractive fallback path until one is added.
+- `models/forecasting/forecaster.py::_walk_forward_split` caps walk-forward
+  validation to 15 evenly-sampled windows instead of one per day of history.
+  This is deliberate: refitting Holt-Winters once per day over 180 days of
+  history (~160 refits) is what made the full stress test hang past a 10-minute
+  timeout before this cap was added. Don't remove the cap without re-checking
+  the stress test's latency.
+
+## Design system
+
+`streamlit_app/theme.py` implements an Apple HIG-inspired system (grounded
+by fetching apple.com's actual design conventions): the system font stack
+(`-apple-system, BlinkMacSystemFont, "SF Pro Display", ...`), Apple's
+documented semantic colors (`theme.COLORS`), an 8pt spacing grid, segmented-
+control-style tabs, and card/badge components (`metric_card`, `metric_row`,
+`badge`, `section_header`). Icons come from `streamlit_app/icons.py` — a
+hand-authored, SF-Symbols-style line-icon set (original geometry, not traced
+from Apple's proprietary glyphs) — not emoji. Charts come from
+`streamlit_app/charts.py` — Altair-based, gradient-fill area + smooth line,
+matching Apple Health's chart look (no extra dependency; Altair ships with
+Streamlit).
 
 ## Style
 
