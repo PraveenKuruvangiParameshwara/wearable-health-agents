@@ -1,0 +1,40 @@
+name: train-deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "models/**"
+      - "pipelines/**"
+      - "mlops/**"
+  workflow_dispatch: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - run: pytest tests/ -q
+
+  train_and_register:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: ${{ vars.AWS_REGION }}
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+      - name: Run SageMaker pipeline
+        run: python -m mlops.sagemaker_pipeline
+      - name: Promote model if evaluation passes
+        run: python -m scripts.promote_production_model

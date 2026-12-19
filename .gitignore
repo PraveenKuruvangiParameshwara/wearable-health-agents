@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+.env
+data/sample/*.parquet
+data/sample/*.csv
+data/sample/*.json
+data/sample/*.xml
+data/chroma_db/
+*.pt
+*.h5
+*.ckpt
+model_registry/
+.ipynb_checkpoints/
+*.log
