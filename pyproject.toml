@@ -1,7 +1,7 @@
 [project]
-name = "apple-watch-health-platform"
+name = "wearable-health-agents"
 version = "0.1.0"
-description = "Apple Watch Health Intelligence Platform: ML/DL forecasting, NLP, RAG, knowledge graph, agentic AI, and AWS MLOps over multi-format Apple Watch health data."
+description = "Wearable Health Agents: ML/DL forecasting, NLP, RAG, knowledge graph, agentic AI, and AWS MLOps over multi-format Apple Watch health data."
 requires-python = ">=3.10"
 
 [tool.pytest.ini_options]

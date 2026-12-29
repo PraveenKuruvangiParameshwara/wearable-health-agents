@@ -17,9 +17,9 @@ class Settings(BaseSettings):
     aws_access_key_id: str = ""
     aws_secret_access_key: str = ""
     aws_region: str = "us-east-1"
-    aws_s3_bucket: str = "apple-watch-health-platform"
+    aws_s3_bucket: str = "wearable-health-agents"
     sagemaker_role_arn: str = ""
-    sagemaker_default_bucket: str = "apple-watch-health-platform"
+    sagemaker_default_bucket: str = "wearable-health-agents"
     glue_database: str = "apple_watch_curated"
     redshift_host: str = ""
     redshift_port: int = 5439

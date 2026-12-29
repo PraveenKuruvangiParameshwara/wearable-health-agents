@@ -1,4 +1,4 @@
-# Apple Watch Health Intelligence Platform — project notes for Claude
+# Wearable Health Agents (Apple Watch first) — project notes for Claude
 
 Full architecture + requirement mapping: see `README.md` and `docs/JD_COVERAGE.md`.
 Don't re-scaffold from scratch — the repo is complete, Apple-HIG-styled, and
@@ -14,7 +14,7 @@ source .venv/bin/activate   # already created; torch is capped at 2.2.2 in this
                              # activates the real BERT pipelines with no code change.
 pip install -r requirements.txt   # if the venv needs recreating
 python main.py data         # generate data/sample/*.{parquet,csv,json,xml} (gitignored)
-python main.py dashboard     # Streamlit UI -> localhost:8501 (the main deliverable, 10 tabs)
+python main.py dashboard     # Streamlit UI -> localhost:8501 (the main deliverable, 11 tabs)
 python main.py api           # FastAPI      -> localhost:8000/docs
 pytest -q                    # 40 tests, all passing as of the last commit
 python scripts/run_stress_test.py   # full user x metric x agent sweep, ~2.5 min

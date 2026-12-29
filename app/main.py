@@ -18,14 +18,14 @@ from models.ml.health_models import ReadinessScoringModel
 from models.user_representation.user_state_model import build_user_state
 from rag.retrieval.health_rag import HealthRAGEngine
 
-app = FastAPI(title="Apple Watch Health Intelligence Platform")
+app = FastAPI(title="Wearable Health Agents")
 router = HealthCoachRouter()
 rag_engine = HealthRAGEngine()
 
 
 @app.get("/")
 def health_check():
-    return {"status": "ok", "service": "apple-watch-health-platform"}
+    return {"status": "ok", "service": "wearable-health-agents"}
 
 
 @app.get("/api/v1/users")

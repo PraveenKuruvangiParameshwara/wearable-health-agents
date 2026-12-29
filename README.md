@@ -1,14 +1,14 @@
-# ⌚ Apple Watch Health Intelligence Platform
+# ⌚ Wearable Health Agents
 
 > ML/DL forecasting, NLP, RAG, a knowledge graph, and agentic AI over
-> multi-format Apple Watch health data — with AWS-based MLOps underneath.
+> multi-format wearable health data (Apple Watch first) — with AWS-based MLOps underneath.
 
 ---
 
 ## 🏗️ Architecture Overview
 
 ```
-Apple_watch/
+wearable-health-agents/
 ├── main.py                        # Unified entry point (bot / api / dashboard / data)
 │
 ├── ingestion/                     # Multi-format ingestion
@@ -37,7 +37,8 @@ Apple_watch/
 ├── app/                           # FastAPI backend
 ├── bot/                           # Terminal conversational bot
 ├── streamlit_app/                 # ★ Dashboard — see "Start the web app" below
-│   ├── app.py                     # All 10 tabs
+│   ├── app.py                     # All 11 tabs
+│   ├── how_it_works.py            # Beginner guide tab (diagrams, models, metrics)
 │   ├── theme.py                   # Apple HIG design system (fonts, colors, CSS, cards, badges)
 │   ├── charts.py                  # Apple Health-style gradient-fill Altair charts
 │   ├── icons.py                   # Hand-authored SF-Symbols-style line icons
@@ -57,7 +58,7 @@ See [`docs/JD_COVERAGE.md`](docs/JD_COVERAGE.md) for how every responsibility ma
 The dashboard is a Streamlit app. First time on a machine:
 
 ```bash
-cd Apple_watch
+cd wearable-health-agents
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env            # optional: add OPENAI/ANTHROPIC/AWS keys for live LLM + AWS calls
@@ -98,6 +99,8 @@ Francisco on macOS), Apple's documented semantic colors, an 8pt spacing
 grid, a hand-authored SF-Symbols-style icon set in place of emoji, and
 Apple Health-style gradient-fill charts.
 
+0. **How It Works** — beginner guide: quick start, architecture diagram,
+   flowcharts, models and methods, metrics, glossary.
 1. **Watch Models** — click Series 12 / Ultra 4 / SE 3 to see its feature
    grid (SE 3 greys out ECG, Blood Oxygen, hypertension alerts, satellite);
    click any feature to read what it senses and how it's computed.

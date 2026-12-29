@@ -1,4 +1,4 @@
-"""Apple Watch Health Intelligence Platform — Streamlit dashboard.
+"""Wearable Health Agents — Streamlit dashboard.
 
 Flow: pick a watch model (clickable card) -> browse its features (click
 one for a plain-language explanation of its "nature") -> pick a user ->
@@ -38,11 +38,12 @@ from evaluation.model_evaluation import evaluation_summary, run_full_evaluation
 from evaluation.stress_test import run_stress_test
 from rag.retrieval.health_rag import HealthRAGEngine
 from streamlit_app.charts import apple_area_chart, apple_forecast_chart
+from streamlit_app.how_it_works import render_how_it_works
 from streamlit_app.icons import icon as render_icon
 from streamlit_app.theme import badge, chat_icon_html, inject_global_css, metric_row, section_header
 from streamlit_app.watch_catalog import FEATURE_CATALOG, WATCH_TAGLINES, WATCH_VISUALS, features_for_model, watch_svg
 
-st.set_page_config(page_title="Apple Watch Health Intelligence Platform", page_icon="⌚", layout="wide")
+st.set_page_config(page_title="Wearable Health Agents", page_icon="⌚", layout="wide")
 inject_global_css()
 
 
@@ -107,12 +108,24 @@ st.sidebar.caption("Grounded context (fed to every agent & prompt):")
 st.sidebar.caption(user_state.to_grounded_context())
 
 section_header(
-    "Health Intelligence Platform",
+    "Wearable Health Agents",
     subtitle="ML/DL forecasting · NLP · RAG · knowledge graph · agentic AI · AWS MLOps — all driven by the selected user in the sidebar.",
-    eyebrow="⌚ APPLE WATCH",
+    eyebrow="⌚ WEARABLE HEALTH",
 )
 
-tabs = st.tabs(["⌚ Watch Models", "📊 Snapshot", "📈 Forecasting", "❤️ Cardiac & Anomalies", "📝 NLP Journal", "🔎 RAG Q&A", "🤖 AI Agents", "🕸️ Knowledge Graph", "⚙️ MLOps", "🧪 Evaluation & Stress Test"])
+how_tab, *tabs = st.tabs(["📘 How It Works", "⌚ Watch Models", "📊 Snapshot", "📈 Forecasting", "❤️ Cardiac & Anomalies", "📝 NLP Journal", "🔎 RAG Q&A", "🤖 AI Agents", "🕸️ Knowledge Graph", "⚙️ MLOps", "🧪 Evaluation & Stress Test"])
+
+# ----------------------------------------------------------- How It Works
+with how_tab:
+    rag = _rag_engine()
+    fallback_index = getattr(rag, "_fallback_index", None)
+    render_how_it_works({
+        "Document search (RAG)": rag.backend + (f" ({fallback_index.backend})" if fallback_index else ""),
+        "Journal classifier": _nlp_classifier().backend,
+        "Entity recognition": _nlp_recognizer().backend,
+        "Agent router": "LangGraph" if _router()._graph is not None else "plain Python",
+        "Answer writing": "extractive (no language model)",
+    })
 
 # ----------------------------------------------------------- Watch Models
 with tabs[0]:
