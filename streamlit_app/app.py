@@ -370,23 +370,44 @@ AGENT_META = {
     "sleep_agent": {"avatar": "🌙", "label": "Sleep Agent", "tone": "indigo", "icon": "moon"},
     "activity_agent": {"avatar": "🏃", "label": "Activity Agent", "tone": "green", "icon": "footprints"},
     "forecasting_agent": {"avatar": "📈", "label": "Forecasting Agent", "tone": "blue", "icon": "waveform"},
+    "safety_guardrail": {"avatar": "🚨", "label": "Safety Guardrail", "tone": "red", "icon": "triangle_alert"},
 }
 
 
 def _render_agent_turn(result: dict) -> None:
     meta = AGENT_META.get(result.get("agent"), AGENT_META["cardiac_agent"])
-    st.markdown(badge(meta["label"], meta["tone"], icon=meta["icon"]), unsafe_allow_html=True)
-    if result.get("error"):
+    consulted = result.get("agents_consulted") or []
+    badges = [badge(meta["label"], meta["tone"], icon=meta["icon"])] + [
+        badge(AGENT_META[a]["label"], AGENT_META[a]["tone"], icon=AGENT_META[a]["icon"]) for a in consulted[1:] if a in AGENT_META
+    ]
+    st.markdown(" ".join(badges), unsafe_allow_html=True)
+    if result.get("agent") == "safety_guardrail":
+        st.error(result["recommendation"])
+    elif result.get("error"):
         st.warning(result["error"])
+    elif result.get("summary"):
+        st.markdown(f"**{result['summary']}**")
     elif result.get("recommendation"):
         st.markdown(f"**{result['recommendation']}**")
     elif result.get("explanation"):
         st.markdown(f"**{result.get('best_method', '').replace('_', ' ').title()}** {result['explanation']}")
 
-    hidden = {"agent", "recommendation", "routed_from_message", "guidance", "forecast", "all_forecasts", "metrics", "error", "explanation"}
+    if result.get("coach_answer"):
+        st.info(result["coach_answer"])
+        used = [t["tool"] for t in result.get("tool_trace", [])]
+        if used:
+            st.caption("AI coach looked up: " + ", ".join(used))
+    elif result.get("coach_error"):
+        st.caption("AI coach unavailable this turn — showing specialist-agent output only.")
+
+    hidden = {"agent", "recommendation", "routed_from_message", "guidance", "coach_answer", "coach_error", "tool_trace", "agents_consulted", "secondary_errors", "forecast", "all_forecasts", "metrics", "error", "explanation"}
     simple_fields = {k: v for k, v in result.items() if k not in hidden and not isinstance(v, (list, dict))}
     if simple_fields:
         st.caption("  ·  ".join(f"{k.replace('_', ' ')}: {v}" for k, v in simple_fields.items()))
+    if (result.get("safety") or {}).get("flags"):
+        st.warning("Wording flagged for review: " + ", ".join(sorted({f["flag"].replace("_", " ") for f in result["safety"]["flags"]})))
+    if (result.get("safety") or {}).get("disclaimer"):
+        st.caption(result["safety"]["disclaimer"])
     with st.expander("Full agent output"):
         st.json(result)
 

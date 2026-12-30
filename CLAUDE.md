@@ -16,9 +16,45 @@ pip install -r requirements.txt   # if the venv needs recreating
 python main.py data         # generate data/sample/*.{parquet,csv,json,xml} (gitignored)
 python main.py dashboard     # Streamlit UI -> localhost:8501 (the main deliverable, 11 tabs)
 python main.py api           # FastAPI      -> localhost:8000/docs
-pytest -q                    # 40 tests, all passing as of the last commit
+python main.py java          # Spring Boot UI -> localhost:8080 (needs `main.py api` running + JDK 21/Maven)
+pytest -q                    # 78 tests, all passing as of the last commit
 python scripts/run_stress_test.py   # full user x metric x agent sweep, ~2.5 min
 ```
+
+## Java app (`java_app/`)
+
+Spring Boot 3.3 / Java 21 front door that proxies to FastAPI; no business logic
+lives in Java. `cd java_app && mvn test` for its tests. Static UI is in
+`src/main/resources/static`; the JS uses `textContent` only (no innerHTML) so
+backend text is never parsed as HTML. Keep the FastAPI endpoints and
+`HealthApiClient` in sync.
+
+## Agent graph + safety + LLM paths
+
+`agents/orchestrator/health_coach_graph.py` is a real multi-node LangGraph
+(safety_in -> plan -> run_agents -> synthesize -> coach -> safety_out, plus an
+emergency short-circuit) with a pure-Python fallback running the same node methods.
+- Emergency red flags in `agents/safety/guardrails.py` must keep short-circuiting
+  before any specialist agent **or LLM call** runs (tested).
+- `agents/llm_router.py` (Claude plans agents, JSON-schema output) and
+  `agents/tool_coach.py` (Claude tool loop, 4 read-only strict tools) are **key-gated**
+  (`ANTHROPIC_API_KEY`) and must degrade to the keyword planner / specialist output on
+  any failure. They are tested only with a fake client — no live-API run has been done.
+- Claude code rules (from the `claude-api` skill): `claude-opus-5-5` via
+  `settings.coach_model`, no forced `tool_choice` (400s on this model), `strict` tools,
+  append `response.content` unchanged, all tool results in one user message, check
+  `stop_reason`. Server-side refusal `fallbacks` were deliberately not added — the
+  offline specialist output is the fallback.
+- Tests parametrize over both the LangGraph and fallback paths.
+
+## Keeping docs in sync (required for every behavior change)
+
+1. `CHANGELOG.md` — new dated entry on top: what, why, what was NOT done.
+2. `README.md` — architecture tree, commands, test counts, feature sections.
+3. `CLAUDE.md` (this file) — commands block, test count, new gotchas / design choices.
+4. `.claude/skills/wearable-health-agents/SKILL.md` — commands, rules, result shape, counts.
+5. `.env.example` — when a setting is added.
+Re-run `pytest -q` and update the counts everywhere (README x2, CLAUDE.md, SKILL.md).
 
 ## Verification habit for this repo
 

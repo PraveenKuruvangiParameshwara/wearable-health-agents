@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     # LLM providers
     openai_api_key: str = ""
     anthropic_api_key: str = ""
+    coach_model: str = "claude-opus-5-5"  # LLM router + tool-calling coach (needs anthropic_api_key)
     bedrock_model_id: str = "anthropic.claude-3-sonnet-20240229-v1:0"
 
     # AWS

@@ -30,12 +30,16 @@ wearable-health-agents/
 ├── nlp/                           # BERT zero-shot classification, NER, LDA topics, semantic search
 ├── rag/                           # ChromaDB retrieval + prompts + LLM orchestration (OpenAI/Anthropic/Bedrock)
 ├── knowledge_graph/               # NetworkX entity graph: devices, features, users, docs, impact analysis
-├── agents/                        # LangGraph-routed specialist agents (cardiac, sleep, activity, forecasting)
+├── agents/                        # LangGraph coach: safety screen -> plan -> multi-agent fan-out -> synthesize -> safety review
+│   ├── safety/guardrails.py       # Emergency red-flag screening + diagnostic-language review + disclaimer
+│   ├── llm_router.py              # Claude intent planner (JSON-schema output), keyword fallback
+│   └── tool_coach.py              # Claude tool-calling loop over 4 read-only data tools
 ├── mlops/                         # SageMaker pipeline def, model registry, drift monitoring, CI/CD
 ├── aws/                           # S3 / Glue / Redshift / DynamoDB connectors + DDL + Glue ETL job
 │
 ├── app/                           # FastAPI backend
 ├── bot/                           # Terminal conversational bot
+├── java_app/                      # Spring Boot (Java 21) web UI + REST gateway over FastAPI
 ├── streamlit_app/                 # ★ Dashboard — see "Start the web app" below
 │   ├── app.py                     # All 11 tabs
 │   ├── how_it_works.py            # Beginner guide tab (diagrams, models, metrics)
@@ -45,7 +49,9 @@ wearable-health-agents/
 │   └── watch_catalog.py           # Watch-model SVGs + feature catalog
 │
 ├── evaluation/                    # Shadow testing, A/B testing, LLM-as-judge, model evaluation, stress test
-├── tests/                         # pytest across every module (40 tests)
+├── tests/                         # pytest across every module (78 tests)
+├── .claude/skills/wearable-health-agents/SKILL.md   # project skill: how to run, verify, keep docs in sync
+├── CHANGELOG.md                   # running log of every change (update with each one)
 └── docs/JD_COVERAGE.md            # Requirement -> implementation map
 ```
 
@@ -84,6 +90,22 @@ python main.py api              # FastAPI      -> http://localhost:8000/docs
 python main.py bot --list-users # CLI chatbot
 python main.py bot --user user_002
 ```
+
+### Java front door (Spring Boot)
+
+A second web UI written in Java 21 / Spring Boot 3. It serves a dashboard
+(Snapshot, Forecast, AI Coach, Ask/RAG) and proxies every call to the FastAPI
+backend, adding request validation and clean error mapping (backend down ->
+502, bad input -> 400). Needs JDK 21+ and Maven.
+
+```bash
+python main.py api              # terminal 1: FastAPI backend on :8000
+python main.py java             # terminal 2: Java app -> http://localhost:8080
+cd java_app && mvn test         # 6 controller tests
+```
+
+Config: `WHA_BACKEND_BASE_URL` (default `http://localhost:8000`), `WHA_PORT`
+(default `8080`).
 
 Every module gracefully degrades when an optional dependency (transformers
 model weights, ChromaDB, LangGraph, an LLM API key, AWS credentials) isn't
@@ -126,6 +148,58 @@ Apple Health-style gradient-fill charts.
 
 ---
 
+## 🛡️ How a coach turn works
+
+```
+safety_in ──emergency──▶ emergency_response ──▶ END
+    │
+    └─ok─▶ plan ─▶ run_agents ─▶ synthesize ─▶ coach ─▶ safety_out ─▶ END
+```
+
+The same node methods run through a plain-Python loop when LangGraph isn't installed.
+
+| Node | What it does | Needs a key? |
+|---|---|---|
+| `safety_in` | Regex red-flag screen: chest pain, trouble breathing, stroke signs, fainting, overdose/bleeding, self-harm. A hit skips every agent and LLM call and returns escalation guidance (`agent: "safety_guardrail"`). | no |
+| `plan` | Picks a primary specialist plus at most one secondary (e.g. "does poor sleep explain my high heart rate?" -> cardiac + sleep). Forecasting is only ever primary. Uses **Claude with a JSON-schema answer** when a key is set; otherwise (or on any failure) keyword scoring. | optional |
+| `run_agents` | Runs the plan. A failing *secondary* agent is recorded in `secondary_errors`; a failing primary raises. | no |
+| `synthesize` | Primary result stays the top-level payload (back-compatible); adds `agents_consulted`, `secondary`, merged `summary`. | no |
+| `coach` | **Claude tool-calling loop** (max 6 steps). Tools: `get_metric_history`, `forecast_metric`, `check_cardiac_anomaly`, `search_guidance` — read-only, strict schemas, closed over the user's own data. Adds `coach_answer` + `tool_trace`, or `coach_error`. Never fatal. | **yes** |
+| `safety_out` | Flags diagnostic / medication-instruction wording in `recommendation`, `summary`, `coach_answer`...; attaches the disclaimer in `safety`. | no |
+
+### Turning on the LLM features
+
+```bash
+cp .env.example .env
+# set ANTHROPIC_API_KEY=sk-ant-...   (COACH_MODEL defaults to claude-opus-5-5)
+python main.py dashboard             # AI Agents tab now shows "AI coach looked up: ..." under replies
+```
+
+Without a key nothing changes: keyword planner, no `coach` node output, full offline operation.
+The LLM paths are covered by tests with a scripted fake client; they have **not** been run
+against the live API in this repo's CI/sandbox, so try a real key before relying on them.
+Refusals, truncation, network errors and tool failures all fall back to the specialist output.
+
+### Result shape (what API/bot/dashboard consume)
+
+```jsonc
+{
+  "agent": "sleep_agent",                  // primary specialist, or "safety_guardrail" on an emergency
+  "recommendation": "...",                 // + the specialist's own fields
+  "agents_consulted": ["sleep_agent", "cardiac_agent"],
+  "secondary": {"cardiac_agent": {...}},   // only when >1 agent ran
+  "summary": "...",                        // merged recommendations, only when >1 agent ran
+  "coach_answer": "...", "tool_trace": [{"tool": "get_metric_history", "input": {...}, "error": false}],
+  "coach_error": "...",                    // instead of the two above when the LLM path failed
+  "safety": {"level": "none|review|emergency", "flags": [], "disclaimer": "...", "seek_care": false}
+}
+```
+
+Limits: emergency patterns are deliberately conservative keyword rules (a first line of defence,
+not clinical triage), so "what causes chest pain?" also triggers the emergency reply.
+
+---
+
 ## 🧠 Data Domains Covered
 
 Heart & vitals (resting HR, HRV/SDNN, high/low-HR alerts, irregular-rhythm
@@ -145,10 +219,18 @@ effect on HRV) rather than independent per-table noise.
 ## 🧪 Tests & quality checks
 
 ```bash
-pytest -q                               # 40 tests, all passing
+pytest -q                               # 78 tests, all passing
 python scripts/run_stress_test.py       # CLI: every user x metric x agent, ~2.5 min
 ```
 
 The same two checks are also available live in the dashboard's
 **Evaluation & Stress Test** tab (model evaluation suite + stress test
 buttons), rendered as scorecards instead of terminal output.
+
+---
+
+## 🔁 Keeping the docs current
+
+Every behavior change updates, in the same commit: `CHANGELOG.md` (dated entry, including what
+was *not* done), this README, `CLAUDE.md`, `.claude/skills/wearable-health-agents/SKILL.md`, and
+`.env.example` if a setting was added. The checklist lives in CLAUDE.md.
