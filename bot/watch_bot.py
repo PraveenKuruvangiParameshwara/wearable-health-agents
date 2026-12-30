@@ -42,7 +42,7 @@ def run(user_id: str) -> None:
             "forecasting_agent": {"user_id": user_id, "metric_series": pd.Series(tables["sleep_records"].sort_values("sleep_date")["sleep_score"].values)},
         }
         result = router.dispatch(message, **kwargs)
-        print(f"{result.get('agent')} > {result.get('recommendation', result)}\n")
+        print(f"{result.get('agent')} > {result.get('summary') or result.get('recommendation', result)}\n")
 
 
 def main() -> None:
