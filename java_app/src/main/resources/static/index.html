@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wearable Health Agents</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <h1>Wearable Health Agents</h1>
+  <div class="spacer"></div>
+  <span id="backend" class="badge">checking backend…</span>
+  <select id="user" aria-label="User"></select>
+</header>
+<nav id="tabs" role="tablist">
+  <button data-tab="snapshot" class="active">Snapshot</button>
+  <button data-tab="forecast">Forecast</button>
+  <button data-tab="coach">AI Coach</button>
+  <button data-tab="rag">Ask (RAG)</button>
+</nav>
+<main>
+  <section id="snapshot" class="panel active">
+    <div class="card"><div class="label">Readiness</div><div id="readiness" class="big">–</div></div>
+    <div id="components" class="grid"></div>
+  </section>
+  <section id="forecast" class="panel">
+    <div class="row">
+      <select id="metric" aria-label="Metric"></select>
+      <input id="horizon" type="number" min="1" max="30" value="7" aria-label="Horizon (days)">
+      <button id="runForecast" class="primary">Forecast</button>
+    </div>
+    <div class="card"><div class="label" id="forecastMeta">Pick a metric</div><svg id="chart" viewBox="0 0 600 180" preserveAspectRatio="none"></svg></div>
+    <div id="forecastMetrics" class="grid"></div>
+  </section>
+  <section id="coach" class="panel">
+    <div id="chatLog" class="log"></div>
+    <form id="chatForm" class="row"><input id="chatInput" placeholder="e.g. How is my sleep trending?" maxlength="1000" required><button class="primary">Send</button></form>
+  </section>
+  <section id="rag" class="panel">
+    <form id="ragForm" class="row"><input id="ragInput" placeholder="Ask about HRV, AFib, VO2 max…" maxlength="1000" required><button class="primary">Ask</button></form>
+    <div id="ragAnswer" class="card hidden"></div>
+    <div id="ragSources"></div>
+  </section>
+</main>
+<div id="error" class="toast hidden" role="alert"></div>
+<script src="app.js"></script>
+</body>
+</html>

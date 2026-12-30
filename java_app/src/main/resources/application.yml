@@ -1,0 +1,10 @@
+server:
+  port: ${WHA_PORT:8080}
+wha:
+  backend:
+    base-url: ${WHA_BACKEND_BASE_URL:http://localhost:8000}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

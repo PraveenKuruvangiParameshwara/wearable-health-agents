@@ -15,7 +15,10 @@ data/chroma_db/
 model_registry/
 .ipynb_checkpoints/
 *.log
+java_app/target/
 
 # harness-managed skill scaffolding, not project source
 .agents/
-.claude/
+# keep local settings out, but track the project skill
+.claude/*
+!.claude/skills/
